@@ -1,0 +1,101 @@
+---
+# The accounts: lingering, SSH keys (root's too) and home folders.
+
+# The user's systemd manager runs without a login, so its timers do
+# (roles/coding_agents) and the playbook can reach it.
+- name: Enable lingering for the main user
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ main_user }}
+    creates: "/var/lib/systemd/linger/{{ main_user }}"
+
+# A missing account or an empty page fails here rather than writing an
+# empty authorized_keys.
+- name: Authorize the GitHub account's SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ item }}"
+    key: "https://github.com/{{ github_keys_user }}.keys"
+  loop: [root, "{{ main_user }}"]
+  when: github_keys_user | length > 0
+
+# Fetched by setup.sh (-k). The .pub was fetched too if the server had one.
+- name: Install the SSH private key
+  when: ssh_private_key_file | length > 0
+  block:
+    - name: Check for the key's .pub
+      ansible.builtin.stat:
+        path: "{{ ssh_private_key_file }}.pub"
+      delegate_to: localhost
+      become: false
+      register: ssh_pub
+
+    - name: Create the .ssh folders
+      ansible.builtin.file:
+        path: "{{ item.home }}/.ssh"
+        state: directory
+        owner: "{{ item.user }}"
+        group: "{{ item.user }}"
+        mode: "0700"
+      loop: "{{ user_accounts }}"
+      loop_control:
+        label: "{{ item.user }}"
+
+    - name: Install the key
+      ansible.builtin.copy:
+        src: "{{ ssh_private_key_file }}"
+        dest: "{{ item.home }}/.ssh/{{ ssh_private_key_file | basename }}"
+        owner: "{{ item.user }}"
+        group: "{{ item.user }}"
+        mode: "0600"
+      loop: "{{ user_accounts }}"
+      loop_control:
+        label: "{{ item.user }}"
+      no_log: true
+      diff: false
+
+    - name: Install the key's .pub
+      ansible.builtin.copy:
+        src: "{{ ssh_private_key_file }}.pub"
+        dest: "{{ item.home }}/.ssh/{{ ssh_private_key_file | basename }}.pub"
+        owner: "{{ item.user }}"
+        group: "{{ item.user }}"
+        mode: "0644"
+      loop: "{{ user_accounts }}"
+      loop_control:
+        label: "{{ item.user }}"
+      when: ssh_pub.stat.exists
+
+# xdg-user-dirs-update, which desktops run at login, keeps a user-dirs.dirs
+# whose folders exist.
+- name: Lowercase home folders
+  become: true
+  become_user: "{{ main_user }}"
+  when: lowercase_home_dirs
+  block:
+    - name: Create the lowercase home folders
+      ansible.builtin.file:
+        path: "~/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ user_dirs.values() | list }}"
+
+    - name: Create ~/.config
+      ansible.builtin.file:
+        path: "~/.config"
+        state: directory
+        mode: "0700"
+
+    - name: Point the XDG user folders at them
+      ansible.builtin.copy:
+        dest: "~/.config/user-dirs.dirs"
+        mode: "0644"
+        content: |
+          # Written by the playbook (roles/user): lowercase home folders.
+          {% for key, dir in user_dirs.items() %}
+          XDG_{{ key }}_DIR="$HOME/{{ dir }}"
+          {% endfor %}
+
+    - name: Move capitalized home folders to their lowercase names
+      ansible.builtin.script:
+        cmd: "lowercase-home-dirs.sh {{ user_dirs.values() | join(' ') }}"
+      register: user_dirs_move
+      changed_when: user_dirs_move.stdout is search('^(moved|linked) ', multiline=True)

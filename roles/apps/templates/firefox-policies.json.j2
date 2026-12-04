@@ -1,0 +1,15 @@
+{#- /etc/firefox/policies/policies.json: Betterfox's policies
+    (files/firefox/upstream/policies.json, minus its comment keys and its
+    Extensions list) plus ours: files/firefox/extra-policies.json (every
+    sponsored or promotional feature, locked), no self-update (apt updates
+    Firefox) and the add-ons in firefox_extensions. about:policies shows
+    the result. -#}
+{%- set upstream = (lookup('file', 'firefox/upstream/policies.json') | from_json).policies
+                   | dict2items | rejectattr('key', 'match', '(__.*|.*_comment|Extensions)$') | items2dict -%}
+{%- set ext = {} -%}
+{%- for e in firefox_extensions -%}
+{%-   set _ = ext.update({e.id: {'installation_mode': 'normal_installed',
+                                 'install_url': 'https://addons.mozilla.org/firefox/downloads/latest/' ~ e.slug ~ '/latest.xpi'}}) -%}
+{%- endfor -%}
+{%- set extra = (lookup('file', 'firefox/extra-policies.json') | from_json) | dict2items | rejectattr('key', 'match', '_comment$') | items2dict -%}
+{{ {'policies': upstream | combine(extra, recursive=true) | combine({'DisableAppUpdate': true, 'ExtensionSettings': ext}, recursive=true)} | to_nice_json }}

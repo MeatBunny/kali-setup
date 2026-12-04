@@ -1,0 +1,22 @@
+---
+# VMware guests: open-vm-tools (its desktop part with a desktop) and the
+# helpers in configs/sbin, which mount the shared folders under /mnt/hgfs
+# and restart the tools. The shared folders are mounted again at boot by
+# roles/tools's unit where Metasploit is installed.
+- name: Install VMware's guest tools
+  ansible.builtin.apt:
+    name: "{{ (desktop or crd) | ternary('open-vm-tools-desktop', 'open-vm-tools') }}"
+    state: present
+  register: vmware_tools
+
+- name: Install the VMware helpers
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/configs/sbin/{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    mode: "0755"
+  loop: [mount-shared-folders, restart-vm-tools]
+
+- name: Mount the shared folders
+  ansible.builtin.command: /usr/local/sbin/mount-shared-folders
+  changed_when: false
+  when: not (ansible_check_mode and vmware_tools is changed)

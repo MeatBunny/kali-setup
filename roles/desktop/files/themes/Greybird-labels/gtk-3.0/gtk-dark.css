@@ -1,0 +1,4 @@
+/* The dark variant (used by the taskbar), with the same fix as gtk.css. */
+@import url("/usr/share/themes/Greybird/gtk-3.0/gtk-dark.css");
+
+XfdesktopIconView.view:backdrop { background: transparent; color: #fcfcfc; }

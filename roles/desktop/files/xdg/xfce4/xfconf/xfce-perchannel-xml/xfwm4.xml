@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- Title-bar buttons as on Windows: minimize, maximize, close on the right.
+     No compositor: on a VM's virtual GPU it is software-rendered, and its
+     shadows and fades make the menu feel slow. -->
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="Greybird"/>
+    <property name="button_layout" type="string" value="O|HMC"/>
+    <property name="workspace_count" type="int" value="1"/>
+    <property name="use_compositing" type="bool" value="false"/>
+  </property>
+</channel>

@@ -1,0 +1,66 @@
+---
+# The system's own settings: upgrades, the clock, sudo, login shells, SSH and
+# the system beep.
+
+# setup.sh upgrades the machine it runs on itself (it can wait out apt's
+# lock and offer a reboot); a run over SSH does it here.
+- name: Upgrade every package
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    dpkg_options: force-confold,force-confdef
+  when: dist_upgrade
+
+- name: Set the timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+  when: timezone | length > 0
+
+- name: Passwordless sudo for the sudo group
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/sudo-nopasswd
+    mode: "0440"
+    content: |
+      %sudo ALL=(ALL) NOPASSWD: ALL
+    validate: visudo -cf %s
+  when: passwordless_sudo
+
+- name: Log root and the main user in to bash
+  ansible.builtin.user:
+    name: "{{ item }}"
+    shell: /bin/bash
+  loop: [root, "{{ main_user }}"]
+  when: login_shell_bash
+
+# Current util-linux takes only the dashed option.
+- name: Turn the system beep off
+  ansible.builtin.copy:
+    dest: /etc/profile.d/disable-beep.sh
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      setterm --blength 0 2>/dev/null
+
+- name: Install update-system.sh
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/configs/sbin/update-system.sh"
+    dest: /usr/local/sbin/update-system.sh
+    mode: "0755"
+
+# Drop-ins are read before sshd_config's own settings, so this wins.
+- name: Disable SSH password authentication
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/no-password.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+    validate: sshd -t -f %s
+  when: not ssh_password_auth
+  notify: Reload sshd
+
+- name: Turn sshd on
+  ansible.builtin.systemd_service:
+    name: ssh
+    enabled: true
+    state: started
+  when: ssh_enable or github_keys_user | length > 0

@@ -1,0 +1,11 @@
+---
+# Shared by every role in the play (base always runs).
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+# Only if sshd runs: Kali ships it disabled, and the systemd module's
+# "reloaded" would start it.
+- name: Reload sshd  # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl try-reload-or-restart ssh
+  changed_when: true

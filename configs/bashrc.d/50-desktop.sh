@@ -11,6 +11,12 @@ if command -v xset >/dev/null 2>&1 && [[ $DISPLAY ]]; then
     xset b off
 fi
 
+# Podman's Docker-API socket for this user, started once and then on demand.
+# "command": 40-sysadmin.sh aliases systemctl to sudo systemctl.
+if command -v podman >/dev/null 2>&1 && [[ $XDG_RUNTIME_DIR && ! -S $XDG_RUNTIME_DIR/podman/podman.sock ]]; then
+    command systemctl --user enable --now podman.socket >/dev/null 2>&1
+fi
+
 # Use Podman socket for Docker-API tools (docker-compose, testcontainers, etc.)
 if [[ -S $XDG_RUNTIME_DIR/podman/podman.sock ]]; then
     export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock

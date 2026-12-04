@@ -1,0 +1,7 @@
+/* Greybird with one fix. Its generic ".view:backdrop" rule outranks its own
+   desktop rule, so whenever the desktop is not the focused window (a menu or
+   any application is open) the icon labels turn into white boxes with dark,
+   shadowed text that looks blurred. Keep them as they are when focused. */
+@import url("/usr/share/themes/Greybird/gtk-3.0/gtk.css");
+
+XfdesktopIconView.view:backdrop { background: transparent; color: #fcfcfc; }

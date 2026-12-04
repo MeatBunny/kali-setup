@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <!-- Greybird-labels is files/themes/: Greybird plus a desktop-label fix. -->
+    <property name="ThemeName" type="string" value="Greybird-labels"/>
+    <property name="IconThemeName" type="string" value="Papirus"/>
+  </property>
+  <!-- No widget animations: a VM draws each frame in software. -->
+  <property name="Gtk" type="empty">
+    <property name="EnableAnimations" type="bool" value="false"/>
+  </property>
+</channel>

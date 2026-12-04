@@ -1,0 +1,194 @@
+---
+# Xfce on X11 with a login screen on the machine's own display. The
+# applications are the apps role.
+
+# An explicit list without Recommends, which would add avahi, plymouth,
+# SANE, PulseAudio and every Xorg video driver.
+- name: Install desktop packages
+  ansible.builtin.apt:
+    name:
+      - dbus-x11
+      - desktop-base
+      - fonts-dejavu-core  # what Sans and Monospace resolve to; otherwise it depends on install order
+      - greybird-gtk-theme
+      - gvfs               # Thunar's trash (the Recycle Bin)
+      - mate-polkit        # password prompts for admin actions
+      - mousepad
+      - papirus-icon-theme
+      - xcape              # Win key alone opens the menu
+      - xfce4
+      - xfce4-clipman-plugin
+      - xfce4-docklike-plugin
+      - xfce4-notifyd
+      - xfce4-screensaver
+      - xfce4-screenshooter
+      - xfce4-taskmanager
+      - xfce4-terminal
+      - xfce4-whiskermenu-plugin
+      - xdg-desktop-portal-gtk   # file dialogs for flatpak apps
+    state: present
+    install_recommends: false
+
+# Defaults for every user, in a directory of our own so no package's
+# config file is replaced. A user's own changes still apply on top.
+- name: Install desktop defaults
+  ansible.builtin.copy:
+    src: xdg/
+    dest: /etc/xdg/xfce-defaults/
+    mode: "0644"
+    directory_mode: "0755"
+
+# The taskbar's layout, with a volume icon where sound is set and a battery
+# meter where battery is. Read only when a user has no panel of their own yet.
+- name: Install the taskbar layout
+  ansible.builtin.template:
+    src: xfce4-panel-default.xml.j2
+    dest: /etc/xdg/xfce-defaults/xfce4/panel/default.xml
+    mode: "0644"
+
+# Xfce's own panel plugin: a meter only, with no power management daemon.
+# UPower tells it at once when the cord is plugged or unplugged; without it
+# the meter only polls every 30 s.
+- name: Install the battery meter
+  ansible.builtin.apt:
+    name:
+      - xfce4-battery-plugin
+      - upower
+    state: present
+    install_recommends: false
+  when: battery
+
+# PipeWire: pipewire-audio brings WirePlumber, the PulseAudio and ALSA shims
+# and the Bluetooth audio codecs. Its user units are enabled for every user
+# by the packages. rtkit gives it real-time priority, without which audio
+# crackles under load. The taskbar plugin is the volume icon and the media
+# keys; pavucontrol is its mixer.
+- name: Install sound
+  ansible.builtin.apt:
+    name:
+      - pipewire-audio
+      - rtkit
+      - xfce4-pulseaudio-plugin
+      - pavucontrol
+    state: present
+    install_recommends: false
+  when: sound
+
+# BlueZ's daemon is enabled by its package; Blueman's applet starts from
+# /etc/xdg/autostart into the tray. Headsets play through PipeWire (sound).
+- name: Install Bluetooth
+  ansible.builtin.apt:
+    name: [bluez, blueman]
+    state: present
+    install_recommends: false
+  when: bluetooth
+
+# Greybird plus one fix for the desktop's icon labels (see its gtk.css);
+# xsettings.xml in the defaults selects it.
+- name: Install the desktop theme
+  ansible.builtin.copy:
+    src: themes/
+    dest: /usr/local/share/themes/
+    mode: "0644"
+    directory_mode: "0755"
+
+# Every X session goes through /etc/X11/Xsession, so this is where the
+# desktop's environment is set.
+- name: Set up X sessions for the desktop defaults
+  ansible.builtin.copy:
+    dest: /etc/X11/Xsession.d/21xfce-defaults
+    mode: "0644"
+    content: |
+      # The desktop's defaults, for every X session.
+      export XDG_CONFIG_DIRS=/etc/xdg/xfce-defaults:/etc/xdg
+      # No trailing slashes: xfce4-panel 4.20 derives its plugin
+      # directories from the entries ending in "/share", and with
+      # "/usr/share/" it finds none and reports every plugin broken.
+      export XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share
+      # The X server's own saver and DPMS would blank and turn the monitor
+      # off after 10 minutes; xfce4-screensaver blanks after 2 hours instead.
+      xset s off -dpms
+      # xfconfd runs on the user's lingering bus, outlives sessions and
+      # keeps serving the defaults it read at its start. Stopped here,
+      # before anything in this session needs it, it starts again on
+      # demand with the current defaults.
+      systemctl --user stop xfconfd 2>/dev/null || true
+
+# lightdm's greeter, and Xorg's libinput driver (video is the modesetting
+# driver built into Xorg).
+- name: Install the login screen
+  ansible.builtin.apt:
+    name:
+      - lightdm
+      - lightdm-gtk-greeter
+      - xserver-xorg
+      - xserver-xorg-input-libinput   # xserver-xorg only recommends the input drivers
+    state: present
+    install_recommends: false
+  register: lightdm_packages
+
+# The desktop's plain grey (rgba 0.17 in files/xdg/desktop-background.sh).
+# Read when the greeter next starts.
+- name: Create the greeter's drop-in directory
+  ansible.builtin.file:
+    path: /etc/lightdm/lightdm-gtk-greeter.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Give the login screen the desktop's grey
+  ansible.builtin.copy:
+    dest: /etc/lightdm/lightdm-gtk-greeter.conf.d/50-desktop.conf
+    mode: "0644"
+    content: |
+      [greeter]
+      background=#2b2b2b
+
+# Kali leaves apparmor.service off, yet packages load their own profiles as
+# they install, the greeter's among them. Confined, the greeter may only run
+# its image loaders under profiles that this service loads, and without them
+# it crashes and lightdm gives up.
+- name: Load AppArmor's profiles, now and at boot
+  ansible.builtin.systemd_service:
+    name: apparmor
+    enabled: true
+    state: started
+
+- name: Create lightdm's and Chromium's drop-in directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [/etc/lightdm/lightdm.conf.d, /etc/chromium.d]
+  when: autologin
+
+# main_user is logged in at boot without a password. The screensaver never
+# locks by itself (files/xdg), so neither does it ask for one later.
+- name: Log the main user in automatically
+  ansible.builtin.copy:
+    dest: /etc/lightdm/lightdm.conf.d/50-autologin.conf
+    mode: "0644"
+    content: |
+      [Seat:*]
+      autologin-guest=false
+      autologin-user={{ main_user }}
+      autologin-user-timeout=0
+  when: autologin
+
+# An automatic login doesn't unlock a keyring, so Chromium would ask for its
+# password at every start. Debian's chromium wrapper reads /etc/chromium.d.
+- name: Keep Chromium's passwords out of the keyring
+  ansible.builtin.copy:
+    dest: /etc/chromium.d/password-store
+    mode: "0644"
+    content: |
+      export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
+  when: autologin
+
+# A freshly installed display manager is enabled but only starts at the next
+# boot. A dry run has no unit yet. With crd it stays masked (roles/crd).
+- name: Start the login screen
+  ansible.builtin.systemd_service:
+    name: lightdm
+    enabled: true
+    state: started
+  when: not crd and not (ansible_check_mode and lightdm_packages is changed)

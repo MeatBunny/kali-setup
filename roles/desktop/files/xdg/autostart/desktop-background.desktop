@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop background
+Exec=sh /etc/xdg/xfce-defaults/desktop-background.sh
+OnlyShowIn=XFCE;

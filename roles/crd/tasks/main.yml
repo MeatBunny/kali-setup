@@ -1,0 +1,69 @@
+---
+# Chrome Remote Desktop. lightdm is masked and the machine boots to
+# multi-user.target, so the desktop runs only inside a CRD session. CRD's
+# sessions go through /etc/X11/Xsession, so they get the desktop's defaults
+# (roles/desktop). Activation is by hand, once (the run says how).
+
+- name: Add Chrome Remote Desktop's apt repository
+  ansible.builtin.deb822_repository:
+    name: chrome-remote-desktop
+    uris: https://dl.google.com/linux/chrome-remote-desktop/deb
+    suites: stable
+    components: main
+    architectures: amd64
+    signed_by: https://dl.google.com/linux/linux_signing_key.pub
+  register: crd_repo
+  when: packages_deb822_usable
+
+- name: Install Chrome Remote Desktop
+  ansible.builtin.apt:
+    name: chrome-remote-desktop
+    state: present
+    update_cache: "{{ crd_repo is changed }}"
+  when: not (ansible_check_mode and (crd_repo is changed or crd_repo is skipped))
+
+- name: Start Xfce in CRD sessions
+  ansible.builtin.copy:
+    dest: /etc/chrome-remote-desktop-session
+    mode: "0644"
+    content: |
+      exec /etc/X11/Xsession /usr/bin/xfce4-session
+
+- name: Keep lightdm from starting
+  ansible.builtin.systemd_service:
+    name: lightdm
+    masked: true
+    state: stopped
+  when: not ansible_check_mode or lightdm_packages is not changed
+
+- name: Check the default boot target
+  ansible.builtin.command: systemctl get-default
+  register: crd_default_target
+  changed_when: false
+  check_mode: false
+
+- name: Boot to multi-user.target  # noqa: command-instead-of-module
+  ansible.builtin.command: systemctl set-default multi-user.target
+  changed_when: true
+  when: crd_default_target.stdout != 'multi-user.target'
+
+- name: Look for CRD's activation
+  ansible.builtin.find:
+    paths: "{{ main_home }}/.config/chrome-remote-desktop"
+    patterns: "host#*.json"
+  register: crd_hosts
+
+- name: Start CRD for the main user
+  ansible.builtin.systemd_service:
+    name: "chrome-remote-desktop@{{ main_user }}"
+    enabled: true
+    state: started
+  when: crd_hosts.matched > 0
+
+- name: Say how to activate CRD
+  ansible.builtin.debug:
+    msg: >-
+      CRD needs activating: open https://remotedesktop.google.com/headless, copy the
+      Debian Linux command and run it as {{ main_user }} (sudo -iu {{ main_user }}),
+      then run setup.sh again. Don't rename this host afterwards.
+  when: crd_hosts.matched == 0

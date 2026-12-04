@@ -1,0 +1,50 @@
+---
+# Brings a minimal Kali (rolling) install up to a configured workstation:
+# the roles below in this order, each reading its settings from
+# group_vars/all.yml. setup.sh runs it; every task is safe to re-run.
+- name: Set up Kali
+  hosts: all
+  become: true
+
+  pre_tasks:
+    - name: Check the Ansible version, the distribution and the account
+      ansible.builtin.assert:
+        that:
+          - ansible_version.full is version('2.16', '>=')
+          - ansible_distribution == 'Kali'
+          - main_user != 'root'
+        fail_msg: >-
+          This playbook is for Kali, run with Ansible 2.16 or newer, for an account other than root
+          (here: {{ ansible_distribution }}, Ansible {{ ansible_version.full }}, main_user {{ main_user }}).
+        quiet: true
+      tags: always
+
+    # Fails if the account doesn't exist; main_uid and main_home read the result.
+    - name: Look up the main user
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ main_user }}"
+      tags: always
+
+  roles:
+    - base
+    - packages
+    - { role: desktop, when: desktop or crd }
+    - { role: apps, when: desktop or crd }
+    - { role: crd, when: crd }
+    - user
+    - { role: dotfiles, when: dotfiles }
+    - tools
+    - { role: vmware, when: ansible_virtualization_type == 'VMware' and ansible_virtualization_role == 'guest' }
+    - { role: coding_agents, when: coding_agents }
+
+  post_tasks:
+    - name: Check whether an upgrade asks for a reboot
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+
+    - name: Say so
+      ansible.builtin.debug:
+        msg: An upgrade asks for a reboot of {{ inventory_hostname }}.
+      when: reboot_required.stat.exists

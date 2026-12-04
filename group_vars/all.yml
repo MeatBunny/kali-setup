@@ -1,0 +1,197 @@
+---
+# Every setting and its default. setup.sh turns its flags into these
+# (setup.sh -h); run without flags, these are what a machine gets. Booleans
+# and lists given on the command line are JSON: -e '{"desktop": false}'.
+
+# The account that gets the desktop, the dotfiles (root gets them too), the
+# coding agents and automatic login. setup.sh names it (-u, else kali, else
+# the account that ran sudo); over SSH, the account the playbook logs in as.
+main_user: "{{ ansible_user | default(lookup('env', 'USER')) }}"
+main_uid: "{{ getent_passwd[main_user][1] }}"    # read from the machine by site.yml
+main_home: "{{ getent_passwd[main_user][4] }}"
+
+# --- The system ---
+dist_upgrade: false        # apt full-upgrade in the playbook (setup.sh does it itself on the local machine)
+timezone: ""               # e.g. America/New_York; empty leaves the clock's zone alone
+passwordless_sudo: true    # the sudo group needs no password
+login_shell_bash: true     # root and main_user log in to bash, not Kali's zsh
+github_keys_user: ""       # authorize https://github.com/<this>.keys for root and main_user
+ssh_enable: false          # turn sshd on (setup.sh: with -s or -k)
+ssh_password_auth: true    # false: sshd takes keys only. Make sure a key works first.
+
+# --- What gets installed ---
+# "light": the base packages and, with desktop, the desktop applications.
+# "full": the heavy workstation on top (full_packages below, VS Code,
+# PowerShell, rclone, MarkText; main_user joins the kvm and libvirt groups).
+build: light
+# Kali's tools are never implied. Name the sets this machine gets:
+# kali-linux-headless, -default, -large, -everything, kali-tools-<category>,
+# or single packages.
+extra_packages: []
+gcloud: false          # the Google Cloud CLI, from Google's apt repository
+coding_agents: false   # Claude Code and opencode for main_user, litellm in /opt/litellm
+nodejs_major: 24       # from NodeSource
+
+# --- Offensive tooling ---
+opt_repos: true        # clone (and pull) opt_repo_list into /opt
+opt_repo_list:
+  - m0nad/Diamorphine
+  - f0rb1dd3n/Reptile
+  - h3xduck/TripleCross
+  - akamai/Linux-Process-Injection
+bin_sploits: true      # Exploit Database's binary exploits in /opt/bin-sploits
+# Pulled for main_user (rootless) on every run. python:2.7.18 is for legacy
+# exploitdb scripts.
+container_images:
+  - docker.io/kalilinux/kali-rolling
+  - docker.io/library/python:2.7.18
+  - docker.io/library/python
+  - docker.io/library/nginx
+  - lscr.io/linuxserver/swag
+  - docker.io/library/ubuntu:latest
+
+# --- The desktop ---
+# Xfce on X11 with a Windows-like taskbar and hot keys, a login screen
+# (lightdm), Chrome, Firefox and the applications in roles/apps. Its settings
+# are system-wide defaults: an account that already has Xfce settings of its
+# own keeps them.
+desktop: true
+autologin: true    # main_user logs in at boot without a password
+crd: false         # Chrome Remote Desktop; lightdm is masked, so the desktop runs only inside it
+libreoffice: false
+battery: false     # a battery meter on the taskbar (laptops)
+sound: false       # PipeWire and a volume icon on the taskbar
+bluetooth: false   # BlueZ and the Blueman tray applet
+
+flatpaks:
+  - md.obsidian.Obsidian
+
+# Add-ons the Firefox policy installs from addons.mozilla.org (id and slug,
+# https://addons.mozilla.org/firefox/addon/<slug>/). Users can disable them,
+# not remove them.
+firefox_extensions:
+  - { name: uBlock Origin, id: uBlock0@raymondhill.net, slug: ublock-origin }
+  - { name: Bitwarden, id: "{446900e4-71c2-419f-a6a7-df9c091e268b}", slug: bitwarden-password-manager }
+  - { name: Privacy Badger, id: jid1-MnnxcxisBPnSXQ@jetpack, slug: privacy-badger17 }
+  - { name: User-Agent Switcher and Manager, id: "{a6c4a591-f1b2-4f03-b3ff-767e5bedf4e7}", slug: user-agent-string-switcher }
+  - { name: FoxyProxy Standard, id: foxyproxy@eric.h.jung, slug: foxyproxy-standard }
+
+# --- The accounts ---
+# The bundled dotfiles (configs/) for root and main_user: ~/.bashrc.d,
+# vim, tmux, Terminator, ssh and git settings.
+dotfiles: true
+# Files setup.sh fetched (-k, -K) and the playbook installs for root and
+# main_user: a private SSH key (and its .pub, if there was one) and the
+# API keys file for ~/.bashrc.d/15-api-keys.sh. Paths on the machine running
+# the playbook; empty installs nothing.
+ssh_private_key_file: ""
+api_keys_file: ""
+# Not a setting: the accounts the dotfiles and the SSH key go to.
+user_accounts:
+  - { user: root, home: /root }
+  - { user: "{{ main_user }}", home: "{{ main_home }}" }
+
+# true: main_user's XDG folders are lowercase (~/downloads, not ~/Downloads).
+# An existing capitalized folder is renamed and left behind as a symlink; if
+# both have files, neither is touched.
+lowercase_home_dirs: false
+user_dirs:
+  DESKTOP: desktop
+  DOWNLOAD: downloads
+  TEMPLATES: templates
+  PUBLICSHARE: public
+  DOCUMENTS: documents
+  MUSIC: music
+  PICTURES: pictures
+  VIDEOS: videos
+
+# --- build: full ---
+full_packages:
+  # Virtualization and containers
+  - libvirt-daemon-system
+  - libvirt-clients
+  - libvirt-dev
+  - qemu-system-x86
+  - qemu-utils
+  - virt-viewer
+  - virt-manager
+  - guestfs-tools
+  - cloud-image-utils
+  - podman-docker
+  - podman-compose
+  - distrobox
+  # Build and development
+  - xorriso
+  - genisoimage
+  - autoconf
+  - automake
+  - libtool
+  - cmake
+  - checkinstall
+  - libgdiplus
+  - mono-devel
+  - python3-pil
+  - python3-pydot
+  - python3-pyelftools
+  - uwsgi
+  - uwsgi-plugin-python3
+  - libavcodec-dev
+  - libavformat-dev
+  - libavutil-dev
+  - libconfig-dev
+  - libfuzzy-dev
+  - libgeoip-dev
+  - libgraphviz-dev
+  - libjansson-dev
+  - libjemalloc-dev
+  - libjpeg-dev
+  - libmagic-dev
+  - libpcre2-dev
+  - libre2-dev
+  - libxkbcommon-dev
+  - libyara-dev
+  - ocl-icd-opencl-dev
+  - uthash-dev
+  - libglu1-mesa
+  - libgif7
+  - sqlite3
+  - crudini
+  - dos2unix
+  - pandoc
+  - graphviz
+  - code        # VS Code, from Microsoft's repository
+  - powershell  # from Microsoft's repository; bundles its own .NET
+  # Analysis
+  - ssdeep
+  - upx-ucl
+  - innoextract
+  - cabextract
+  - msitools
+  # Desktop applications beyond the light set
+  - remmina
+  - gedit
+  - fonts-ibm-plex
+  - xfonts-100dpi
+  # Command-line tools
+  - screen
+  - calc
+  - numactl
+  - smartmontools
+  - nvtop
+  - ffmpeg
+  - libimage-exiftool-perl
+  - gnupg2
+  - rar            # non-free
+  - unrar          # non-free
+  - unace-nonfree  # non-free
+  - lzip
+  - zpaq
+  - xdotool
+  - xinput
+  - xvfb
+  - waypipe
+  # Networking and file sharing
+  - wireguard
+  - samba
+  - smbclient
+  - nfs-common

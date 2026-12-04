@@ -1,0 +1,78 @@
+---
+# Offensive tooling beyond Kali's packages: repositories in /opt, Exploit
+# Database's binary exploits, Metasploit's database, container images and
+# capabilities that let interpreters open raw sockets and low ports.
+
+- name: Clone and update repositories in /opt  # noqa: latest[git]
+  ansible.builtin.git:
+    repo: "https://github.com/{{ item }}.git"
+    dest: "/opt/{{ item | basename }}"
+  loop: "{{ opt_repo_list }}"
+  when: opt_repos
+
+# Large; cloned once, never updated.
+- name: Clone Exploit Database's binary exploits  # noqa: latest[git]
+  ansible.builtin.git:
+    repo: https://gitlab.com/exploit-database/exploitdb-bin-sploits.git
+    dest: /opt/bin-sploits
+    depth: 1
+    update: false
+  when: bin_sploits
+
+- name: Check for Metasploit
+  ansible.builtin.stat:
+    path: /usr/bin/msfdb
+  register: msfdb_bin
+
+- name: Metasploit's database
+  when: msfdb_bin.stat.exists
+  block:
+    - name: Set up Metasploit's database
+      ansible.builtin.command: msfdb init
+      args:
+        creates: /usr/share/metasploit-framework/config/database.yml
+
+    - name: Start PostgreSQL, Metasploit's database
+      ansible.builtin.systemd_service:
+        name: postgresql
+        state: started
+
+    # It also mounts VMware's shared folders, where roles/vmware installed the helper.
+    - name: Start Metasploit's database at boot
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/configs/msfdb-shared-folders.service"
+        dest: /etc/systemd/system/msfdb-shared-folders.service
+        mode: "0644"
+      register: msfdb_unit
+
+    - name: Enable the boot unit
+      ansible.builtin.systemd_service:
+        name: msfdb-shared-folders
+        enabled: true
+        daemon_reload: "{{ msfdb_unit is changed }}"
+      when: not (ansible_check_mode and msfdb_unit is changed)
+
+# Prints each binary it changed.
+- name: Let interpreters and scanners use raw sockets and low ports without root
+  ansible.builtin.script: set-net-caps.sh
+  register: net_caps
+  changed_when: net_caps.stdout | length > 0
+
+# Pulled again on every run, so they stay current. Prints each image that changed.
+- name: Pull container images for the main user
+  become: true
+  become_user: "{{ main_user }}"
+  ansible.builtin.shell:
+    cmd: |
+      set -o pipefail
+      for image in {{ container_images | map('quote') | join(' ') }}; do
+          before=$(podman image inspect -f '{{ '{{' }}.Id{{ '}}' }}' "$image" 2>/dev/null)
+          podman pull -q "$image" >/dev/null || exit 1
+          [ "$before" = "$(podman image inspect -f '{{ '{{' }}.Id{{ '}}' }}' "$image")" ] || echo "$image"
+      done
+    executable: /bin/bash
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ main_uid }}"
+  register: images_pulled
+  changed_when: images_pulled.stdout | length > 0
+  when: container_images | length > 0 and not ansible_check_mode

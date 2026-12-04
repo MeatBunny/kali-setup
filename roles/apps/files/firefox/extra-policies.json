@@ -1,0 +1,155 @@
+{
+  "_comment": "Merged over Betterfox's policies.json by templates/firefox-policies.json.j2. Everything sponsored or promotional, locked, so no profile can turn it back on: the new tab's weather widget (AccuWeather) and the other widgets, sponsored shortcuts and stories, Monitor's breach alerts (the address bar's trust panel and the password manager), Firefox Suggest, trending searches, Relay, the Focus/pin/cookie-banner/VPN promos, and the Monitor, Relay and VPN entries in the account button's panel (identity.fxaccounts.toolbar.pxiToolbarEnabled.*). Pref names and defaults checked in Firefox ESR 153's omni.ja (firefox.js); policy names from https://mozilla.github.io/policy-templates/.",
+  "FirefoxHome": {
+    "Locked": true
+  },
+  "FirefoxSuggest": {
+    "WebSuggestions": false,
+    "SponsoredSuggestions": false,
+    "ImproveSuggest": false,
+    "Locked": true
+  },
+  "UserMessaging": {
+    "ExtensionRecommendations": false,
+    "FeatureRecommendations": false,
+    "UrlbarInterventions": false,
+    "SkipOnboarding": true,
+    "MoreFromMozilla": false,
+    "FirefoxLabs": false,
+    "Locked": true
+  },
+  "Preferences": {
+    "browser.newtabpage.activity-stream.showWeather": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.system.showWeather": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.widgets.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.widgets.system.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.showSponsored": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.system.showSponsored": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.showSponsoredTopSites": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.feeds.section.topstories": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.feeds.system.topstories": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.newtabpage.activity-stream.discoverystream.promoCard.visible": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.trustPanel.breachAlerts": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.trustPanel.breachAlerts.featureGate": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "signon.management.page.breach-alerts.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.contentblocking.report.monitor.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.contentblocking.report.lockwise.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.contentblocking.report.hide_vpn_banner": {
+      "Value": true,
+      "Status": "locked"
+    },
+    "browser.urlbar.quicksuggest.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.suggest.quicksuggest.all": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.suggest.quicksuggest.sponsored": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.suggest.quicksuggest.nonsponsored": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.suggest.weather": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.weather.featureGate": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.suggest.trending": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.urlbar.trending.featureGate": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.promo.focus.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.promo.pin.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.promo.cookiebanners.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "browser.vpn_promo.enabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "signon.firefoxRelay.feature": {
+      "Value": "disabled",
+      "Status": "locked"
+    },
+    "identity.fxaccounts.toolbar.pxiToolbarEnabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "identity.fxaccounts.toolbar.pxiToolbarEnabled.monitorEnabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "identity.fxaccounts.toolbar.pxiToolbarEnabled.relayEnabled": {
+      "Value": false,
+      "Status": "locked"
+    },
+    "identity.fxaccounts.toolbar.pxiToolbarEnabled.vpnEnabled": {
+      "Value": false,
+      "Status": "locked"
+    }
+  }
+}

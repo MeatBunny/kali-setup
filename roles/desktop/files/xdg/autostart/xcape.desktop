@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Windows key opens the menu
+# A tap of the Windows key alone sends Alt+F1 (the menu shortcut). Binding
+# the key itself would stop xfwm4 seeing Win+arrow and the like.
+Exec=xcape -e "Super_L=Alt_L|F1"
+OnlyShowIn=XFCE;

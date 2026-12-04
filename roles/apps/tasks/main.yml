@@ -1,0 +1,161 @@
+---
+# The desktop applications. Chrome is the default browser; Firefox ESR is
+# the second, private one, configured below.
+
+# Typora's own apt repository (the vendor's instructions). It is
+# installed, not activated: it asks for its licence on first start.
+- name: Add Typora apt repository
+  ansible.builtin.deb822_repository:
+    name: typora
+    uris: https://downloads.typora.io/linux
+    suites: ./
+    signed_by: https://downloads.typora.io/typora.gpg
+  register: typora_repo
+  when: packages_deb822_usable
+
+# A dry run can't install from a repository it didn't really add; what
+# needs those applications (flatpak below) then skips too.
+- name: Install desktop applications
+  ansible.builtin.apt:
+    name:
+      - flatpak            # Obsidian
+      - firefox-esr
+      - terminator
+      - typora
+    state: present
+    install_recommends: false
+    update_cache: "{{ typora_repo is changed }}"
+  when: not (ansible_check_mode and (typora_repo is changed or typora_repo is skipped))
+  register: apps_installed
+
+- name: Install LibreOffice
+  ansible.builtin.apt:
+    name:
+      - libreoffice
+      - libreoffice-gtk3   # GTK look and dialogs; a Recommends
+    state: present
+    install_recommends: false
+  when: libreoffice
+
+- name: Note whether the desktop applications are really present
+  ansible.builtin.set_fact:
+    apps_present: "{{ not ansible_check_mode or (apps_installed is not changed and apps_installed is not skipped) }}"
+
+# The second browser's configuration, not a privacy fork of Firefox:
+# Betterfox (files/firefox/upstream/, fetched by update-betterfox.sh)
+# supplies the prefs, installed as system defaults a user can still change
+# (firefox-esr reads /etc/firefox-esr/*.js), and the enterprise policy, which
+# the template completes with our own policies and the add-ons in
+# firefox_extensions. firefox-esr reads /etc/firefox/policies and ignores
+# /etc/firefox-esr/policies.
+- name: Create the Firefox preferences directory
+  ansible.builtin.file:
+    path: /etc/firefox-esr
+    state: directory
+    mode: "0755"
+
+- name: Install Betterfox's preferences as Firefox's defaults
+  ansible.builtin.copy:
+    dest: /etc/firefox-esr/betterfox.js
+    mode: "0644"
+    content: "{{ lookup('file', 'firefox/upstream/user.js') | regex_replace('(?m)^user_pref\\(', 'pref(') }}\n"
+
+- name: Create the Firefox policies directory
+  ansible.builtin.file:
+    path: /etc/firefox/policies
+    state: directory
+    mode: "0755"
+
+- name: Install the Firefox policies
+  ansible.builtin.template:
+    src: firefox-policies.json.j2
+    dest: /etc/firefox/policies/policies.json
+    mode: "0644"
+
+# Chrome's package adds its own apt source and key, so apt keeps it
+# up to date from then on. Not in a dry run: it checks the package's
+# dependencies, which a dry run of a fresh machine didn't install.
+- name: Check for Google Chrome
+  ansible.builtin.stat:
+    path: /opt/google/chrome/chrome
+  register: chrome_bin
+
+- name: Install Google Chrome
+  ansible.builtin.apt:
+    deb: https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+  when: not chrome_bin.stat.exists and not ansible_check_mode
+
+# Flathub for the apps that have no apt package. The timer below keeps them
+# updated. A dry run that didn't install flatpak can't add a remote.
+- name: Flatpaks
+  when: apps_present
+  block:
+    - name: Add the Flathub remote
+      community.general.flatpak_remote:
+        name: flathub
+        flatpakrepo_url: https://dl.flathub.org/repo/flathub.flatpakrepo
+
+    # Obsidian's Flathub build is published by Obsidian (verified) but trails
+    # the GitHub .deb by some weeks.
+    - name: Install flatpaks
+      community.general.flatpak:
+        name: "{{ flatpaks }}"
+      when: flatpaks | length > 0
+
+    # Obsidian's sibling for Markdown; its Flathub build is the only packaging.
+    - name: Install MarkText
+      community.general.flatpak:
+        name: com.github.marktext.marktext
+      when: build == 'full'
+
+    - name: Add a marktext command
+      ansible.builtin.copy:
+        dest: /usr/local/bin/marktext
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          exec flatpak run com.github.marktext.marktext "$@"
+      when: build == 'full'
+
+- name: Update flatpaks daily
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [flatpak-update.service, flatpak-update.timer]
+  register: flatpak_units
+  notify: Reload systemd
+
+# A dry run can't start a timer whose unit it didn't really write.
+- name: Enable the flatpak update timer
+  ansible.builtin.systemd_service:
+    name: flatpak-update.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ flatpak_units is changed }}"
+  when: not (ansible_check_mode and flatpak_units is changed)
+
+# Two mechanisms, both pointed at Chrome. Xfce's web browser helper
+# (debian-sensible-browser) follows the x-www-browser alternative, where
+# Chrome wins on priority in auto mode (registered by Chrome's package, so
+# not in a dry run that didn't install it). Other XDG apps follow
+# mimeapps.list; this one outranks the packaged defaults, and a user's own
+# ~/.config/mimeapps.list still wins.
+- name: Let the x-www-browser alternative pick Chrome
+  community.general.alternatives:
+    name: x-www-browser
+    link: /usr/bin/x-www-browser
+    path: /usr/bin/google-chrome-stable
+    state: auto
+  when: not (ansible_check_mode and not chrome_bin.stat.exists)
+
+- name: Make Chrome the default browser for XDG apps
+  ansible.builtin.copy:
+    dest: /etc/xdg/mimeapps.list
+    mode: "0644"
+    content: |
+      [Default Applications]
+      x-scheme-handler/http=google-chrome.desktop
+      x-scheme-handler/https=google-chrome.desktop
+      text/html=google-chrome.desktop
+      application/xhtml+xml=google-chrome.desktop

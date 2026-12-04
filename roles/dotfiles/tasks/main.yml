@@ -1,0 +1,98 @@
+---
+# The bundled dotfiles (configs/) for root and the main user: ~/.bashrc.d
+# snippets, vim, tmux, Terminator, ssh and git settings, and the API keys
+# file. Each run puts the repository's copies back; a differing ~/.ssh/config
+# is kept as a dated backup first.
+- name: Create the config folders
+  ansible.builtin.file:
+    path: "{{ item.0.home }}/{{ item.1.path }}"
+    state: directory
+    owner: "{{ item.0.user }}"
+    group: "{{ item.0.user }}"
+    mode: "{{ item.1.mode }}"
+  loop: "{{ user_accounts | product([{'path': '.bashrc.d', 'mode': '0755'}, {'path': '.config', 'mode': '0700'},
+         {'path': '.config/terminator', 'mode': '0755'}, {'path': '.ssh', 'mode': '0700'}]) | list }}"
+  loop_control:
+    label: "{{ item.0.user }}: ~/{{ item.1.path }}"
+
+# ponytail: a snippet removed from configs/ stays in ~/.bashrc.d; delete it by hand.
+- name: Install the ~/.bashrc.d snippets
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/configs/bashrc.d/"
+    dest: "{{ item.home }}/.bashrc.d/"
+    owner: "{{ item.user }}"
+    group: "{{ item.user }}"
+    mode: "0644"
+  loop: "{{ user_accounts }}"
+  loop_control:
+    label: "{{ item.user }}"
+
+- name: Load ~/.bashrc.d from ~/.bashrc
+  ansible.builtin.blockinfile:
+    path: "{{ item.home }}/.bashrc"
+    create: true
+    owner: "{{ item.user }}"
+    group: "{{ item.user }}"
+    mode: "0644"
+    marker: "# {mark} kali-setup: ~/.bashrc.d"
+    block: |
+      # Load per-topic config from ~/.bashrc.d/ (sourced in name order)
+      if [ -d ~/.bashrc.d ]; then
+          for rc in ~/.bashrc.d/*.sh; do
+              [ -r "$rc" ] && . "$rc"
+          done
+          unset rc
+      fi
+  loop: "{{ user_accounts }}"
+  loop_control:
+    label: "{{ item.user }}"
+
+# Fetched by setup.sh (-K); without it, an empty file to put keys in, never
+# overwritten.
+- name: Install the API keys file
+  ansible.builtin.copy:
+    src: "{{ api_keys_file if api_keys_file | length > 0 else omit }}"
+    content: "{{ omit if api_keys_file | length > 0 else '# rc file for API keys and tokens.\n' }}"
+    dest: "{{ item.home }}/.bashrc.d/15-api-keys.sh"
+    force: "{{ api_keys_file | length > 0 }}"
+    owner: "{{ item.user }}"
+    group: "{{ item.user }}"
+    mode: "0600"
+  loop: "{{ user_accounts }}"
+  loop_control:
+    label: "{{ item.user }}"
+  no_log: true
+  diff: false
+
+- name: Install vim, tmux, Terminator and ssh settings
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/configs/{{ item.1.src }}"
+    dest: "{{ item.0.home }}/{{ item.1.dest }}"
+    owner: "{{ item.0.user }}"
+    group: "{{ item.0.user }}"
+    mode: "{{ item.1.mode }}"
+    backup: "{{ item.1.dest == '.ssh/config' }}"
+  loop: "{{ user_accounts | product([{'src': 'vimrc', 'dest': '.vimrc', 'mode': '0644'}, {'src': 'tmux.conf', 'dest': '.tmux.conf', 'mode': '0644'},
+         {'src': 'terminator_config', 'dest': '.config/terminator/config', 'mode': '0644'}, {'src': 'ssh_config', 'dest': '.ssh/config', 'mode': '0600'}]) | list }}"
+  loop_control:
+    label: "{{ item.0.user }}: ~/{{ item.1.dest }}"
+
+- name: Set git's defaults
+  become: true
+  become_user: "{{ item.0.user }}"
+  community.general.git_config:
+    scope: global
+    name: "{{ item.1.key }}"
+    value: "{{ item.1.value }}"
+  loop: "{{ user_accounts | product(git_settings | dict2items) | list }}"
+  loop_control:
+    label: "{{ item.0.user }}: {{ item.1.key }}"
+  vars:
+    git_settings:
+      init.defaultBranch: main
+      pull.ff: only
+      push.autoSetupRemote: "true"
+      fetch.prune: "true"
+      rebase.autoStash: "true"
+      merge.conflictStyle: zdiff3
+      rerere.enabled: "true"

@@ -1,0 +1,62 @@
+---
+# Coding agents (setup.sh -a): Claude Code and opencode for the main user,
+# each kept current by its own updater, and litellm for everyone, in a venv
+# of its own.
+- name: Coding agents for the main user
+  become: true
+  become_user: "{{ main_user }}"
+  block:
+    - name: Install Claude Code
+      ansible.builtin.shell:
+        cmd: set -o pipefail && curl -fsSL https://claude.ai/install.sh | bash
+        executable: /bin/bash
+        creates: "~/.local/bin/claude"
+
+    # opencode's v2 installer always writes to ~/.opencode/bin; pointing that
+    # at ~/.local/bin puts opencode on PATH without its own .bashrc edit.
+    # force: on a fresh host (and in a dry run of one) ~/.local/bin may not
+    # exist yet; the link is made anyway and the installer fills it.
+    - name: Create ~/.opencode
+      ansible.builtin.file:
+        path: "~/.opencode"
+        state: directory
+        mode: "0755"
+
+    - name: Link ~/.opencode/bin to ~/.local/bin
+      ansible.builtin.file:
+        path: "{{ main_home }}/.opencode/bin"
+        src: "{{ main_home }}/.local/bin"
+        state: link
+        force: true
+
+    - name: Install opencode
+      ansible.builtin.shell:
+        cmd: set -o pipefail && curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
+        executable: /bin/bash
+        creates: "~/.local/bin/opencode"
+      register: opencode_install
+      retries: 2
+      delay: 5
+      until: opencode_install is succeeded
+
+# Its command line is the proxy, which needs the [proxy] extra. Installed
+# once; /opt/litellm/bin/pip install -U 'litellm[proxy]' updates it.
+- name: Check litellm
+  ansible.builtin.command: /opt/litellm/bin/litellm --version
+  register: litellm_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install litellm in /opt/litellm
+  ansible.builtin.shell:
+    cmd: python3 -m venv /opt/litellm && /opt/litellm/bin/pip install -q 'litellm[proxy]'
+  changed_when: true
+  when: litellm_check.rc != 0
+
+- name: Put litellm on everyone's PATH
+  ansible.builtin.file:
+    src: /opt/litellm/bin/litellm
+    dest: /usr/local/bin/litellm
+    state: link
+    force: true

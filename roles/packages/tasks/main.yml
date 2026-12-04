@@ -1,0 +1,115 @@
+---
+# Packages: the base set (command-line and development), the machine's own (extra_packages) and the full
+# build's (full_packages), plus the third-party repositories some of them
+# come from (vars/main.yml).
+
+- name: Install packages
+  ansible.builtin.apt:
+    name:
+      - colordiff
+      - curl
+      - git
+      - htop
+      - libcap2-bin    # setcap (roles/tools)
+      - plocate
+      - podman         # its Recommends bring passt and uidmap (rootless)
+      - python3-debian # deb822_repository below
+      - ripgrep
+      - rsync
+      - sshpass
+      - tcpdump
+      - tmux
+      - vim
+      # Development headers and Python tooling
+      - libffi-dev
+      - libssl-dev
+      - mingw-w64
+      - pipx
+      - python3-dev
+      - python3-pip
+      - python3-venv
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: base_packages_installed
+
+# deb822_repository needs python3-debian, which a dry run on a fresh machine
+# didn't really install: every repository task skips then, and so does each
+# install from a repository that was not really added (packages_repos_pending).
+- name: Note whether a dry run can add repositories
+  ansible.builtin.set_fact:
+    packages_deb822_usable: "{{ not (ansible_check_mode and base_packages_installed is changed) }}"
+
+- name: Add third-party apt repositories
+  ansible.builtin.deb822_repository:
+    name: "{{ item.name }}"
+    uris: "{{ item.uris }}"
+    suites: "{{ item.suites }}"
+    components: main
+    architectures: "{{ item.architectures | default(omit) }}"
+    signed_by: "{{ item.signed_by }}"
+  loop: "{{ packages_apt_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.enabled | bool and packages_deb822_usable
+  register: apt_repos_added
+
+# Same pin NodeSource's setup script writes, so Kali's older nodejs never wins.
+- name: Prefer NodeSource packages
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/nodejs
+    mode: "0644"
+    content: |
+      Package: nodejs
+      Pin: origin deb.nodesource.com
+      Pin-Priority: 600
+
+# Before the installs that follow, so not a handler.
+- name: Refresh apt for the new repositories  # noqa: no-handler
+  ansible.builtin.apt:
+    update_cache: true
+  when: apt_repos_added is changed
+
+- name: Note whether a dry run left repositories to add
+  ansible.builtin.set_fact:
+    packages_repos_pending: "{{ ansible_check_mode and (apt_repos_added is changed or apt_repos_added is skipped) }}"
+
+- name: Install gh and Node.js (includes npm)
+  ansible.builtin.apt:
+    name: [gh, nodejs]
+    state: present
+  when: not packages_repos_pending
+
+# Not in Kali's archive: rclone.org's own package.
+- name: Install rclone from rclone.org
+  ansible.builtin.apt:
+    deb: https://downloads.rclone.org/rclone-current-linux-amd64.deb
+  when: build == 'full'
+
+# dbus reloads its policy while packages unpack, before their postinst
+# creates the users the policy names (libvirt-dbus's libvirtdbus), and
+# drops those rules. Reload again once install is done.
+- name: Install the machine's extra packages and the full build's
+  ansible.builtin.apt:
+    name: "{{ packages }}"
+    state: present
+  vars:
+    packages: "{{ extra_packages + ((build == 'full') | ternary(full_packages, [])) }}"
+  when: packages | length > 0 and not packages_repos_pending
+  register: extra_packages_installed
+  notify: Reload dbus
+
+# The full build's packages create these groups, which a dry run that didn't
+# install them doesn't have.
+- name: Add the main user to the kvm and libvirt groups
+  ansible.builtin.user:
+    name: "{{ main_user }}"
+    groups: [kvm, libvirt]
+    append: true
+  when: build == 'full' and not (ansible_check_mode and (extra_packages_installed is changed or extra_packages_installed is skipped))
+
+- name: Install Google Cloud CLI
+  ansible.builtin.apt:
+    name: google-cloud-cli
+    state: present
+  when: gcloud and not packages_repos_pending
