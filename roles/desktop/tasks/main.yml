@@ -10,6 +10,7 @@
       - dbus-x11
       - desktop-base
       - fonts-dejavu-core  # what Sans and Monospace resolve to; otherwise it depends on install order
+      - fonts-noto-color-emoji  # emoji in Terminator and the other GTK apps
       - greybird-gtk-theme
       - gvfs               # Thunar's trash (the Recycle Bin)
       - mate-polkit        # password prompts for admin actions
