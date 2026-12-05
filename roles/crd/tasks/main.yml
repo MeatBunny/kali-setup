@@ -12,17 +12,22 @@
     name: chrome-remote-desktop
     state: absent
 
-- name: Check for Chrome Remote Desktop
+# Its own apt source counts too: an install from the old repository may lack
+# it, and with ours removed it would never be updated again.
+- name: Check for Chrome Remote Desktop and its apt source
   ansible.builtin.stat:
-    path: /opt/google/chrome-remote-desktop/chrome-remote-desktop
-  register: crd_bin
+    path: "{{ item }}"
+  loop:
+    - /opt/google/chrome-remote-desktop/chrome-remote-desktop
+    - /etc/apt/sources.list.d/chrome-remote-desktop.list
+  register: crd_files
 
 # Not in a dry run: it checks the package's dependencies, which a dry run of
 # a fresh machine didn't install.
 - name: Install Chrome Remote Desktop
   ansible.builtin.apt:
     deb: https://dl.google.com/linux/direct/chrome-remote-desktop_current_amd64.deb
-  when: not crd_bin.stat.exists and not ansible_check_mode
+  when: not (crd_files.results | map(attribute='stat.exists') | min) and not ansible_check_mode
 
 - name: Start Xfce in CRD sessions
   ansible.builtin.copy:
