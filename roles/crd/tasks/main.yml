@@ -4,23 +4,25 @@
 # sessions go through /etc/X11/Xsession, so they get the desktop's defaults
 # (roles/desktop). Activation is by hand, once (the run says how).
 
-- name: Add Chrome Remote Desktop's apt repository
+# Its package adds its own apt source and key (and a daily cron job that keeps
+# them right), as Chrome's does, so apt updates it from then on. An earlier
+# version of this role added the same repository itself; that copy goes.
+- name: Remove the duplicate Chrome Remote Desktop repository
   ansible.builtin.deb822_repository:
     name: chrome-remote-desktop
-    uris: https://dl.google.com/linux/chrome-remote-desktop/deb
-    suites: stable
-    components: main
-    architectures: amd64
-    signed_by: https://dl.google.com/linux/linux_signing_key.pub
-  register: crd_repo
-  when: packages_deb822_usable
+    state: absent
 
+- name: Check for Chrome Remote Desktop
+  ansible.builtin.stat:
+    path: /opt/google/chrome-remote-desktop/chrome-remote-desktop
+  register: crd_bin
+
+# Not in a dry run: it checks the package's dependencies, which a dry run of
+# a fresh machine didn't install.
 - name: Install Chrome Remote Desktop
   ansible.builtin.apt:
-    name: chrome-remote-desktop
-    state: present
-    update_cache: "{{ crd_repo is changed }}"
-  when: not (ansible_check_mode and (crd_repo is changed or crd_repo is skipped))
+    deb: https://dl.google.com/linux/direct/chrome-remote-desktop_current_amd64.deb
+  when: not crd_bin.stat.exists and not ansible_check_mode
 
 - name: Start Xfce in CRD sessions
   ansible.builtin.copy:

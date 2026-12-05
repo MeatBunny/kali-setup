@@ -19,7 +19,9 @@
       - sshpass
       - tcpdump
       - tmux
+      - unzip
       - vim
+      - zip
       # Development headers and Python tooling
       - libffi-dev
       - libssl-dev

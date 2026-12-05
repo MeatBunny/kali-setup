@@ -12,6 +12,7 @@
       - fonts-dejavu-core  # what Sans and Monospace resolve to; otherwise it depends on install order
       - fonts-noto-color-emoji  # emoji in Terminator and the other GTK apps
       - greybird-gtk-theme
+      - libwebkit2gtk-4.1-0   # the web view some desktop apps embed (Tauri and the like)
       - gvfs               # Thunar's trash (the Recycle Bin)
       - mate-polkit        # password prompts for admin actions
       - mousepad
