@@ -39,6 +39,16 @@
     - { role: coding_agents, when: coding_agents }
 
   post_tasks:
+    # The login screen starts only now, when the whole desktop is in place: a
+    # session started mid-run misses what the run installs after it (PipeWire's
+    # user services, the apps behind the taskbar's launchers). A dry run starts
+    # nothing; with crd lightdm is masked.
+    - name: Start the login screen
+      ansible.builtin.systemd_service:
+        name: lightdm
+        state: started
+      when: desktop and not crd and not ansible_check_mode
+
     - name: Check whether an upgrade asks for a reboot
       ansible.builtin.stat:
         path: /var/run/reboot-required

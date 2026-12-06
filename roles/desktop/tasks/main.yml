@@ -186,11 +186,12 @@
       export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
   when: autologin
 
-# A freshly installed display manager is enabled but only starts at the next
-# boot. A dry run has no unit yet. With crd it stays masked (roles/crd).
-- name: Start the login screen
+# A freshly installed display manager is enabled; this keeps it so. It is
+# started only at the end of the run (site.yml's post_tasks), so nobody logs
+# in to a desktop the playbook is still building. A dry run has no unit yet.
+# With crd it stays masked (roles/crd).
+- name: Enable the login screen
   ansible.builtin.systemd_service:
     name: lightdm
     enabled: true
-    state: started
   when: not crd and not (ansible_check_mode and lightdm_packages is changed)
