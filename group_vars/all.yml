@@ -33,11 +33,11 @@ coding_agents: false   # Claude Code and opencode for main_user, litellm in /opt
 # The versions the coding agents are brought to on every run; empty: the
 # latest release. opencode is the v2 line (opencode.ai/v2/install).
 opencode_version: ""
-# Pinned: litellm's release pipeline was hijacked twice in 2026 (1.82.7 and
-# 1.82.8 in March, 1.107.0 in October, credential stealers, pulled from PyPI
-# within hours). Move the pin by hand to a release that has been out a while;
-# GitHub's security advisories for BerriAI/litellm list what each fixes.
-litellm_version: "1.112.2"
+# Empty: the latest release, on every run (the user's choice). litellm's
+# release pipeline was hijacked twice in 2026 (1.82.7 and 1.82.8 in March,
+# 1.107.0 in October, pulled from PyPI within hours); to hold a release
+# back during such an incident, set a version here.
+litellm_version: ""
 nodejs_major: 24       # from NodeSource
 
 # --- Offensive tooling ---
