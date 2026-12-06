@@ -69,16 +69,43 @@ export DEBIAN_FRONTEND=noninteractive
 
 # Piping apt output to null since the -q flag doesn't get passed to the underlying dpkg for some reason.
 # STDERR should still show.
-aptopts=(-o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef --allow-downgrades --allow-remove-essential --allow-change-held-packages)
+# Keep changed config files, take new ones where unchanged. No --allow-* flags:
+# an upgrade that would remove an essential package, change a held one or
+# downgrade one stops instead (update-system.sh --force-unsafe has them).
+# DPkg::Lock::Timeout: apt waits for dpkg's locks itself (apt_wait can miss a
+# process that takes them just after it looked).
+aptopts=(-o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef -o DPkg::Lock::Timeout=3600)
+apt_lockfiles=(/var/lib/apt/lists/lock /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/cache/apt/archives/lock)
+
+# Waits while another apt or dpkg (Kali's automatic update, a package manager
+# in another window) holds apt's locks; interrupting it could break dpkg.
+# apt-get update doesn't wait for its lock by itself. The locks are read from
+# /proc/locks, which needs no extra tool. By inode only: its device numbers
+# aren't stat's on btrfs, and a stray match only makes this wait.
+apt_wait () {
+    local f ids=() said
+    for f in "${apt_lockfiles[@]}"; do
+        [[ -e $f ]] && ids+=(-e ":$(stat -c %i "$f") ")
+    done
+    while (( ${#ids[@]} )) && grep -qF "${ids[@]}" /proc/locks; do
+        [[ $said ]] || warn "Another apt or dpkg is running; waiting for it to finish (Ctrl-C to give up)."
+        said=1
+        sleep 5
+    done
+}
+
 apt_update () {
+    apt_wait
     apt-get -yq update >/dev/null || warn "Error in apt-get update" exitnow
 }
 
 apt_install () {
+    apt_wait
     apt-get "${aptopts[@]}" -yq install "$@" >/dev/null || warn "Error when trying to install packages: $*" exitnow
 }
 
 apt_upgrade () {
+    apt_wait
     apt-get "${aptopts[@]}" -yq dist-upgrade >/dev/null || warn "Error in updating installed packages." exitnow
 }
 
@@ -174,12 +201,6 @@ fi
 scriptdir="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 
 if [[ ! $remotehost && ! $dryrun ]]; then
-    # Sometimes a child process from the auto update keeps running.
-    if [[ -f /var/lib/apt/lists/lock ]] && command -v fuser >/dev/null; then
-        sleep 1
-        fuser -s -k /var/lib/apt/lists/lock
-        sleep 1
-    fi
     debug "Updating repos."
     apt_update
     debug "Updating installed packages.  This will take a while."
