@@ -47,6 +47,7 @@ sudo ./setup.sh -- --check --diff
 1. Passwordless sudo for the sudo group, bash instead of zsh as the login shell (`--keep-shell` keeps zsh), no system beep, `update-system.sh` in `/usr/local/sbin`.
 1. On VMware, installs open-vm-tools and helpers to mount the shared folders, and mounts them under `/mnt/hgfs` at boot.
 1. Allows some binaries (Python, Ruby, netcat, nmap) to open raw sockets and privileged ports, to cut down on the number of times sudo is needed.
+   Binaries with these capabilities ignore `LD_PRELOAD`, so proxychains and torsocks don't proxy them (Python and Ruby scripts included).
 
 Kali's tool sets are not installed unless named: `--tools "kali-linux-headless"` (or `kali-linux-default`, `kali-linux-large`, `kali-tools-<category>`, single packages).
 
