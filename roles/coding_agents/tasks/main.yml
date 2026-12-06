@@ -1,8 +1,8 @@
 ---
 # Coding agents (setup.sh -a): Claude Code for the main user, kept current by
-# its own updater; opencode for the main user, brought to opencode_version
-# (group_vars/all.yml) on every run; and litellm for everyone, in a venv of
-# its own.
+# its own updater; opencode for the main user and litellm for everyone, in a
+# venv of its own, both brought to their wanted versions on every run
+# (opencode_version, litellm_version in group_vars/all.yml).
 - name: Coding agents for the main user
   become: true
   become_user: "{{ main_user }}"
@@ -62,20 +62,23 @@
       until: opencode_install is succeeded
       when: opencode_version_now.stdout | regex_replace('^.* ', '') | regex_replace('^v', '') != opencode_want
 
-# Its command line is the proxy, which needs the [proxy] extra. Installed
-# once; /opt/litellm/bin/pip install -U 'litellm[proxy]' updates it.
-- name: Check litellm
-  ansible.builtin.command: /opt/litellm/bin/litellm --version
-  register: litellm_check
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Install litellm in /opt/litellm
+# Its command line is the proxy, which needs the [proxy] extra. Installed and
+# brought to litellm_version (or the latest release) on every run; prints the
+# change, if any.
+- name: Install or update litellm in /opt/litellm
   ansible.builtin.shell:
-    cmd: python3 -m venv /opt/litellm && /opt/litellm/bin/pip install -q 'litellm[proxy]'
-  changed_when: true
-  when: litellm_check.rc != 0
+    cmd: |
+      set -eo pipefail
+      [ -x /opt/litellm/bin/pip ] || python3 -m venv /opt/litellm
+      version () { /opt/litellm/bin/pip show litellm 2>/dev/null | sed -n 's/^Version: //p' || true; }
+      before=$(version)
+      /opt/litellm/bin/pip install -q -U {{ ('litellm[proxy]' ~ (litellm_version | ternary('==' ~ litellm_version, ''))) | quote }}
+      after=$(version)
+      [ "$before" = "$after" ] || echo "litellm ${before:-none} -> $after"
+    executable: /bin/bash
+  register: litellm_install
+  changed_when: litellm_install.stdout | length > 0
+  when: not ansible_check_mode
 
 - name: Put litellm on everyone's PATH
   ansible.builtin.file:
