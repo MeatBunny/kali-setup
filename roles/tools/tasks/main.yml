@@ -32,25 +32,23 @@
       args:
         creates: /usr/share/metasploit-framework/config/database.yml
 
-    - name: Start PostgreSQL, Metasploit's database
+    # msfdb start only starts PostgreSQL, which Kali leaves off at boot.
+    - name: Start PostgreSQL, Metasploit's database, now and at boot
       ansible.builtin.systemd_service:
         name: postgresql
+        enabled: true
         state: started
 
-    # It also mounts VMware's shared folders, where roles/vmware installed the helper.
-    - name: Start Metasploit's database at boot
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/configs/msfdb-shared-folders.service"
-        dest: /etc/systemd/system/msfdb-shared-folders.service
-        mode: "0644"
-      register: msfdb_unit
-
-    - name: Enable the boot unit
-      ansible.builtin.systemd_service:
-        name: msfdb-shared-folders
-        enabled: true
-        daemon_reload: "{{ msfdb_unit is changed }}"
-      when: not (ansible_check_mode and msfdb_unit is changed)
+# An earlier version started the database at boot with a unit of its own,
+# which also mounted VMware's shared folders (now roles/vmware's job).
+- name: Remove the old boot unit for Metasploit and the shared folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/multi-user.target.wants/msfdb-shared-folders.service
+    - /etc/systemd/system/msfdb-shared-folders.service
+  notify: Reload systemd
 
 # Prints each binary it changed.
 - name: Let interpreters and scanners use raw sockets and low ports without root

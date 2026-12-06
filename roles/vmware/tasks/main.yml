@@ -1,8 +1,7 @@
 ---
 # VMware guests: open-vm-tools (its desktop part with a desktop) and the
 # helpers in configs/sbin, which mount the shared folders under /mnt/hgfs
-# and restart the tools. The shared folders are mounted again at boot by
-# roles/tools's unit where Metasploit is installed.
+# and restart the tools. A unit runs the mount helper at every boot.
 - name: Install VMware's guest tools
   ansible.builtin.apt:
     name: "{{ (desktop or crd) | ternary('open-vm-tools-desktop', 'open-vm-tools') }}"
@@ -16,7 +15,32 @@
     mode: "0755"
   loop: [mount-shared-folders, restart-vm-tools]
 
-- name: Mount the shared folders
-  ansible.builtin.command: /usr/local/sbin/mount-shared-folders
-  changed_when: false
-  when: not (ansible_check_mode and vmware_tools is changed)
+# RemainAfterExit keeps the unit active, so the FUSE daemons it leaves
+# behind aren't killed with it. After a share is added in VMware, run
+# mount-shared-folders again.
+- name: Install the shared folders' boot unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/vmware-shared-folders.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Mount VMware's shared folders under /mnt/hgfs
+      After=open-vm-tools.service local-fs.target
+      Wants=open-vm-tools.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/mount-shared-folders
+
+      [Install]
+      WantedBy=multi-user.target
+  register: hgfs_unit
+
+- name: Mount the shared folders, now and at boot
+  ansible.builtin.systemd_service:
+    name: vmware-shared-folders
+    enabled: true
+    state: started
+    daemon_reload: "{{ hgfs_unit is changed }}"
+  when: not (ansible_check_mode and (hgfs_unit is changed or vmware_tools is changed))

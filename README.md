@@ -40,12 +40,12 @@ sudo ./setup.sh -- --check --diff
    - Google Chrome (the default browser), Firefox ESR with [Betterfox](https://github.com/yokoffing/Betterfox)'s preferences, a locked policy and five add-ons, Terminator, Typora and Obsidian (a Flatpak, updated daily).
 1. Optionally (`-r`) installs Chrome Remote Desktop and masks lightdm, so the desktop exists only inside CRD. Activation is by hand; the run prints the steps.
 1. Clones Github repositories to `/opt`, Exploit Database's binary exploits to `/opt/bin-sploits`, and pulls podman container images for the account.
-1. With Metasploit installed (`--tools`), sets up its database and starts it at boot.
+1. With Metasploit installed (`--tools`), sets up its database and starts PostgreSQL at boot.
 1. Sets up dotfiles for root and the account: modular `~/.bashrc.d` snippets (with a private, mode-600 `15-api-keys.sh` for secrets), plus vim, tmux, terminator, ssh and git configs.
 1. Optionally pulls a SSH private key (plus its `.pub` if present) and an API keys file for `~/.bashrc.d` from HTTP(S) URLs with optional basic auth (`-k`/`-K`, `--insecure`; env: `SSHKEYURL`/`APIKEY_URL`).
 1. Optionally installs AI tooling with `-a`: Claude Code and opencode (the latest release, on every run) for the account, litellm in `/opt/litellm` (the version pinned as `litellm_version`, on every run).
 1. Passwordless sudo for the sudo group, bash instead of zsh as the login shell (`--keep-shell` keeps zsh), no system beep, `update-system.sh` in `/usr/local/sbin`.
-1. On VMware, installs open-vm-tools and helpers to mount the shared folders.
+1. On VMware, installs open-vm-tools and helpers to mount the shared folders, and mounts them under `/mnt/hgfs` at boot.
 1. Allows some binaries (Python, Ruby, netcat, nmap) to open raw sockets and privileged ports, to cut down on the number of times sudo is needed.
 
 Kali's tool sets are not installed unless named: `--tools "kali-linux-headless"` (or `kali-linux-default`, `kali-linux-large`, `kali-tools-<category>`, single packages).
