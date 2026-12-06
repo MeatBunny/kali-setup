@@ -32,7 +32,8 @@
   loop: [root, "{{ main_user }}"]
   when: login_shell_bash
 
-# Current util-linux takes only the dashed option.
+# The text console's beep; current util-linux takes only the dashed option.
+# X sessions turn theirs off in roles/desktop's Xsession.d file.
 - name: Turn the system beep off
   ansible.builtin.copy:
     dest: /etc/profile.d/disable-beep.sh

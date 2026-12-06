@@ -110,6 +110,8 @@
       # The X server's own saver and DPMS would blank and turn the monitor
       # off after 10 minutes; xfce4-screensaver blanks after 2 hours instead.
       xset s off -dpms
+      # No bell (roles/base's setterm covers only the text console).
+      xset b off
       # xfconfd runs on the user's lingering bus, outlives sessions and
       # keeps serving the defaults it read at its start. Stopped here,
       # before anything in this session needs it, it starts again on
