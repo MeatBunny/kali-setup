@@ -30,6 +30,9 @@ build: light
 extra_packages: []
 gcloud: false          # the Google Cloud CLI, from Google's apt repository
 coding_agents: false   # Claude Code and opencode for main_user, litellm in /opt/litellm
+# The version opencode is brought to on every run; empty: the latest
+# release. opencode is the v2 line (opencode.ai/v2/install).
+opencode_version: ""
 nodejs_major: 24       # from NodeSource
 
 # --- Offensive tooling ---

@@ -1,7 +1,8 @@
 ---
-# Coding agents (setup.sh -a): Claude Code and opencode for the main user,
-# each kept current by its own updater, and litellm for everyone, in a venv
-# of its own.
+# Coding agents (setup.sh -a): Claude Code for the main user, kept current by
+# its own updater; opencode for the main user, brought to opencode_version
+# (group_vars/all.yml) on every run; and litellm for everyone, in a venv of
+# its own.
 - name: Coding agents for the main user
   become: true
   become_user: "{{ main_user }}"
@@ -29,15 +30,37 @@
         state: link
         force: true
 
+    # The release the v2 installer itself would pick, unless opencode_version
+    # pins one.
+    - name: Look up opencode's current release
+      ansible.builtin.uri:
+        url: https://opencode.ai/update/api/latest/cli/npm
+        return_content: true
+      register: opencode_latest
+      check_mode: false
+      when: not opencode_version
+
+    - name: Check the installed opencode version
+      ansible.builtin.command: ~/.local/bin/opencode --version
+      register: opencode_version_now
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # Installed, and installed again whenever the version differs from the
+    # wanted one. "opencode v2.4.5" or "2.4.5", as the installer reads it.
     - name: Install opencode
       ansible.builtin.shell:
-        cmd: set -o pipefail && curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path
+        cmd: set -o pipefail && curl -fsSL https://opencode.ai/v2/install | bash -s -- --version {{ opencode_want | quote }} --no-modify-path
         executable: /bin/bash
-        creates: "~/.local/bin/opencode"
+      vars:
+        opencode_want: "{{ opencode_version or opencode_latest.json.version }}"
       register: opencode_install
+      changed_when: true
       retries: 2
       delay: 5
       until: opencode_install is succeeded
+      when: opencode_version_now.stdout | regex_replace('^.* ', '') | regex_replace('^v', '') != opencode_want
 
 # Its command line is the proxy, which needs the [proxy] extra. Installed
 # once; /opt/litellm/bin/pip install -U 'litellm[proxy]' updates it.
